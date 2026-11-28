@@ -2,7 +2,7 @@ import { Chessground } from '@lichess-org/chessground';
 import type { Api } from '@lichess-org/chessground/api';
 import type { Config } from '@lichess-org/chessground/config';
 import type { Key, MoveMetadata, Color, Role } from '@lichess-org/chessground/types';
-import type { DrawShape } from '@lichess-org/chessground/draw';
+import type { DrawShape, DrawBrushes } from '@lichess-org/chessground/draw';
 import { parseSquare } from 'chessops';
 import { makeFen } from 'chessops/fen';
 
@@ -13,6 +13,15 @@ import { FenManager } from './FenManager';
 import { DomainEventBus } from './DomainEventBus';
 import { GameSession } from './GameSession';
 import { AnnotationService } from './AnnotationService';
+
+let nextBoardInstanceId = 0;
+
+const DEFAULT_BRUSHES: DrawBrushes = {
+  green: { key: 'g', color: '#15781B', opacity: 1, lineWidth: 10 },
+  red: { key: 'r', color: '#882020', opacity: 1, lineWidth: 10 },
+  blue: { key: 'b', color: '#003088', opacity: 1, lineWidth: 10 },
+  yellow: { key: 'y', color: '#e68f00', opacity: 1, lineWidth: 10 },
+};
 
 export interface BoardAdapterOptions {
   mode?: BoardMode;
@@ -25,6 +34,7 @@ export interface BoardAdapterOptions {
 
 export class BoardAdapter {
   public board!: Api;
+  private readonly instanceId = ++nextBoardInstanceId;
   private element: HTMLElement;
   private isSyncing = false;
   private isCheckingPromotion = false;
@@ -125,6 +135,23 @@ export class BoardAdapter {
     this.updateGameState({ updateFen: false });
   }
 
+  /**
+   * Appends this board instance suffix to each brush key so SVG arrowhead
+   * marker IDs (`arrowhead-<key>`) stay unique across multiple boards in the DOM.
+   */
+  public scopeBrushes(brushes: DrawBrushes): DrawBrushes {
+    const suffix = `-${this.instanceId}`;
+    const scoped: Record<string, NonNullable<DrawBrushes[string]>> = {};
+    for (const [name, brush] of Object.entries(brushes)) {
+      if (!brush) continue;
+      scoped[name] = {
+        ...brush,
+        key: brush.key.endsWith(suffix) ? brush.key : `${brush.key}${suffix}`,
+      };
+    }
+    return scoped as DrawBrushes;
+  }
+
   public buildConfig(userConfig: Config): Config {
     const defaultEvents = {
       after: (orig: Key, dest: Key, metadata: MoveMetadata) => {
@@ -138,7 +165,9 @@ export class BoardAdapter {
     const mergedMovable = {
       free: isFree,
       color: (isFree ? 'both' : options.playerColor || this.session.getTurnColor()) as
-        'white' | 'black' | 'both',
+        | 'white'
+        | 'black'
+        | 'both',
       dests: isFree ? FenManager.getPossibleMovesForBothColors(this.session.pos) : this.getDests(),
       showDests: userConfig.movable?.showDests ?? true,
       events: defaultEvents,
@@ -146,6 +175,7 @@ export class BoardAdapter {
 
     const isPreserve = !!options.preserveShapesOnPositionChange || options.mode === 'editor';
     const isGameMode = options.mode === 'game';
+    const scopedBrushes = this.scopeBrushes(userConfig.drawable?.brushes ?? DEFAULT_BRUSHES);
 
     const mergedDrawable = {
       enabled: userConfig.drawable?.enabled ?? true,
@@ -158,12 +188,7 @@ export class BoardAdapter {
         (options.mode === 'study' ? false : !options.preserveShapesOnPositionChange),
       shapes: userConfig.drawable?.shapes ?? this.annotationService.getPreservedShapes(),
       autoShapes: userConfig.drawable?.autoShapes ?? [],
-      brushes: userConfig.drawable?.brushes ?? {
-        green: { key: 'g', color: '#15781B', opacity: 1, lineWidth: 10 },
-        red: { key: 'r', color: '#882020', opacity: 1, lineWidth: 10 },
-        blue: { key: 'b', color: '#003088', opacity: 1, lineWidth: 10 },
-        yellow: { key: 'y', color: '#e68f00', opacity: 1, lineWidth: 10 },
-      },
+      brushes: scopedBrushes,
       onChange: (shapes: unknown[]) => {
         this.annotationService.handleDrawableChange(
           shapes as DrawShape[],
@@ -211,6 +236,7 @@ export class BoardAdapter {
       drawable: {
         ...mergedDrawable,
         ...userConfig.drawable,
+        brushes: scopedBrushes,
       },
       events: {
         ...mergedEvents,

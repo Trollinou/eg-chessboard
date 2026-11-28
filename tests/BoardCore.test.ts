@@ -632,4 +632,44 @@ describe('BoardCore (Façade & Lifecycle)', () => {
       }
     });
   });
+
+  describe('Multiple Boards & Scoped SVG Markers', () => {
+    it('keeps SVG arrowhead marker IDs unique across boards and scopes brushes in setConfig without mutating input', async () => {
+      const container2 = document.createElement('div');
+      document.body.appendChild(container2);
+      const core2 = new BoardCore(container2, { ...state }, () => {}, () => {});
+
+      try {
+        const mockRect = () =>
+          ({ width: 400, height: 400, top: 0, left: 0, right: 400, bottom: 400, x: 0, y: 0, toJSON: () => {} }) as DOMRect;
+        const cgBoard1 = container.querySelector('cg-board');
+        const cgBoard2 = container2.querySelector('cg-board');
+        if (cgBoard1) cgBoard1.getBoundingClientRect = mockRect;
+        if (cgBoard2) cgBoard2.getBoundingClientRect = mockRect;
+
+        core.drawMove('e2', 'e4', 'green');
+        core2.drawMove('d2', 'd4', 'green');
+        core.redraw();
+        core2.redraw();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+
+        const marker1 = container.querySelector('svg.cg-shapes defs marker');
+        const marker2 = container2.querySelector('svg.cg-shapes defs marker');
+        expect(marker1).not.toBeNull();
+        expect(marker2).not.toBeNull();
+        expect(marker1?.id).not.toBe(marker2?.id);
+
+        const customBrushes = {
+          accent: { key: 'a', color: '#ff00aa', opacity: 1, lineWidth: 9 },
+        };
+        core.setConfig({ drawable: { brushes: customBrushes } });
+
+        expect(customBrushes.accent.key).toBe('a');
+        expect(core.getBoard().state.drawable.brushes.accent.key).toMatch(/^a-\d+$/);
+      } finally {
+        core2.destroy();
+        container2.remove();
+      }
+    });
+  });
 });

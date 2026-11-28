@@ -207,3 +207,88 @@ describe('BoardAdapter Cross-Document / Iframe (Gutenberg apiVersion 3)', () => 
     }
   });
 });
+
+describe('BoardAdapter Scoped SVG Arrowhead Markers', () => {
+  let containers: HTMLElement[];
+  let adapters: BoardAdapter[];
+
+  beforeEach(() => {
+    containers = [];
+    adapters = [];
+  });
+
+  afterEach(() => {
+    for (const adapter of adapters) {
+      adapter.destroy();
+    }
+    for (const el of containers) {
+      el.remove();
+    }
+    adapters = [];
+    containers = [];
+  });
+
+  it('assigns distinct brush keys and SVG <marker> IDs across multiple board instances', async () => {
+    const el1 = document.createElement('div');
+    const el2 = document.createElement('div');
+    document.body.appendChild(el1);
+    document.body.appendChild(el2);
+    containers.push(el1, el2);
+
+    const adapter1 = createTestAdapter(el1);
+    const adapter2 = createTestAdapter(el2);
+    adapters.push(adapter1, adapter2);
+
+    const key1 = adapter1.board.state.drawable.brushes.green.key;
+    const key2 = adapter2.board.state.drawable.brushes.green.key;
+    expect(key1).not.toBe(key2);
+    expect(key1).toMatch(/^g-\d+$/);
+    expect(key2).toMatch(/^g-\d+$/);
+
+    const mockRect = () =>
+      ({ width: 400, height: 400, top: 0, left: 0, right: 400, bottom: 400, x: 0, y: 0, toJSON: () => {} }) as DOMRect;
+    const cgBoard1 = el1.querySelector('cg-board');
+    const cgBoard2 = el2.querySelector('cg-board');
+    if (cgBoard1) cgBoard1.getBoundingClientRect = mockRect;
+    if (cgBoard2) cgBoard2.getBoundingClientRect = mockRect;
+
+    adapter1.board.setShapes([{ orig: 'e2', dest: 'e4', brush: 'green' }]);
+    adapter2.board.setShapes([{ orig: 'd2', dest: 'd4', brush: 'green' }]);
+    adapter1.board.redrawAll();
+    adapter2.board.redrawAll();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    const marker1 = el1.querySelector('svg.cg-shapes defs marker');
+    const marker2 = el2.querySelector('svg.cg-shapes defs marker');
+    expect(marker1).not.toBeNull();
+    expect(marker2).not.toBeNull();
+    expect(marker1?.id).toBe(`arrowhead-${key1}`);
+    expect(marker2?.id).toBe(`arrowhead-${key2}`);
+    expect(marker1?.id).not.toBe(marker2?.id);
+
+    const line1 = el1.querySelector('svg.cg-shapes line');
+    const line2 = el2.querySelector('svg.cg-shapes line');
+    expect(line1?.getAttribute('marker-end')).toBe(`url(#${marker1?.id})`);
+    expect(line2?.getAttribute('marker-end')).toBe(`url(#${marker2?.id})`);
+  });
+
+  it('scopes custom drawable.brushes without mutating input and is idempotent', () => {
+    const customBrushes = {
+      custom: { key: 'c', color: '#123456', opacity: 1, lineWidth: 8 },
+    };
+
+    const el = document.createElement('div');
+    document.body.appendChild(el);
+    containers.push(el);
+
+    const adapter = createTestAdapter(el, { drawable: { brushes: customBrushes } });
+    adapters.push(adapter);
+
+    expect(customBrushes.custom.key).toBe('c');
+    const scopedKey = adapter.board.state.drawable.brushes.custom.key;
+    expect(scopedKey).toMatch(/^c-\d+$/);
+
+    const rescoped = adapter.scopeBrushes(adapter.board.state.drawable.brushes);
+    expect(rescoped.custom.key).toBe(scopedKey);
+  });
+});

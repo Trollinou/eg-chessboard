@@ -4,6 +4,15 @@ Toutes les modifications notables de ce projet seront documentées dans ce fichi
 
 Le format est basé sur [Keep a Changelog](https://keepachangelog.com/fr/1.0.0/) et ce projet respecte le [Versionnage Sémantique](https://semver.org/lang/fr/).
 
+## [Non publié]
+
+### Corrigé
+
+- **Pointes de flèches SVG manquantes en multi-échiquiers (`BoardAdapter`, `BoardCore`)** :
+  - Isolation automatique des identifiants `<marker id="arrowhead-...">` de Chessground en suffixant les clés `drawable.brushes.*.key` par un identifiant unique par instance d'échiquier (`BoardAdapter.scopeBrushes()`), évitant toute collision d'IDs SVG globale dans le DOM (onglets, accordéons, modales, listes de diagrammes ou blocs Gutenberg masqués).
+  - Application idempotente et sans mutation de l'objet d'entrée aussi bien sur les brosses par défaut (`buildConfig`) que sur les brosses personnalisées transmises via `boardConfig.drawable.brushes` ou `BoardCore.setConfig()`.
+  - Ajout de tests unitaires dans `tests/BoardAdapter.test.ts` et `tests/BoardCore.test.ts`.
+
 ## [1.9.0] - 2026-11-23
 
 ### Ajouté & Amélioré

@@ -496,7 +496,16 @@ export class BoardCore {
     const existingShapes = this.annotationService.getShapes(
       !!this.state.preserveShapesOnPositionChange
     );
-    this.board.set(other);
+    const configToApply = other.drawable?.brushes
+      ? {
+          ...other,
+          drawable: {
+            ...other.drawable,
+            brushes: this.adapter.scopeBrushes(other.drawable.brushes),
+          },
+        }
+      : other;
+    this.board.set(configToApply);
     if (configFen && !this.isSameFen(configFen)) {
       this.setPosition(configFen, 'lastMove' in other ? other.lastMove : undefined);
     }
